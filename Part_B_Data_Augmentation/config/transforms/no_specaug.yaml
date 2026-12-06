@@ -1,0 +1,9 @@
+# @package _global_
+defaults:
+  - log_spectrogram
+transforms:
+  train:
+    - ${to_tensor}
+    - ${band_rotation}
+    - ${temporal_jitter}
+    - ${logspec}

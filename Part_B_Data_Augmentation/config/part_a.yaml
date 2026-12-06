@@ -1,0 +1,12 @@
+defaults:
+  - base
+  - _self_
+seed: 1501
+batch_size: 32
+num_workers: 2
+trainer:
+  max_epochs: 40
+  logger:
+    _target_: pytorch_lightning.loggers.CSVLogger
+    save_dir: ${hydra:runtime.output_dir}
+    name: metrics
