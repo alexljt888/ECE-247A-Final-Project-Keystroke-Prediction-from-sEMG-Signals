@@ -1,0 +1,24 @@
+Token indices sequence length is longer than the specified maximum sequence length for this model (1834 > 1024). Running this sequence through the model will result in indexing errors
+Device: cuda
+Unique candidate texts: 10
+Scored candidate 1/10 (1834 tokens)
+Scored candidate 2/10 (1834 tokens)
+Scored candidate 3/10 (1834 tokens)
+Scored candidate 4/10 (1834 tokens)
+Scored candidate 5/10 (1837 tokens)
+Scored candidate 6/10 (1834 tokens)
+Scored candidate 7/10 (1834 tokens)
+Scored candidate 8/10 (1834 tokens)
+Scored candidate 9/10 (1834 tokens)
+Scored candidate 10/10 (1834 tokens)
+
+=== TRANSFORMER RESCORING RESULTS ===
+Weight    0: validation CER = 14.351%
+Weight  0.5: validation CER = 14.351%
+
+Best weight: 0
+Best validation CER: 14.351 %
+Baseline CER: 14.351 %
+Improvement: 0.0 percentage points
+
+Results saved successfully.

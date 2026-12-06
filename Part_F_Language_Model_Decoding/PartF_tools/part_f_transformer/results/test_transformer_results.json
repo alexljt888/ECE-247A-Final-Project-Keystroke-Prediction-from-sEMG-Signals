@@ -1,0 +1,11 @@
+{
+  "model": "distilgpt2",
+  "weights_tested": [
+    0,
+    0.5
+  ],
+  "normalization": "within-sample z-score",
+  "baseline_validation_cer": 14.350551113032202,
+  "selected_weight": 0,
+  "selected_validation_cer": 14.350551113032202
+}

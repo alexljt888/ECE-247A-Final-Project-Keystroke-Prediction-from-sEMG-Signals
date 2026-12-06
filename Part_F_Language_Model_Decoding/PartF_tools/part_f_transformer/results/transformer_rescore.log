@@ -1,0 +1,84 @@
+Device: cuda
+Unique candidate texts: 2120
+Scored 32/2120
+Scored 64/2120
+Scored 96/2120
+Scored 128/2120
+Scored 160/2120
+Scored 192/2120
+Scored 224/2120
+Scored 256/2120
+Scored 288/2120
+Scored 320/2120
+Scored 352/2120
+Scored 384/2120
+Scored 416/2120
+Scored 448/2120
+Scored 480/2120
+Scored 512/2120
+Scored 544/2120
+Scored 576/2120
+Scored 608/2120
+Scored 640/2120
+Scored 672/2120
+Scored 704/2120
+Scored 736/2120
+Scored 768/2120
+Scored 800/2120
+Scored 832/2120
+Scored 864/2120
+Scored 896/2120
+Scored 928/2120
+Scored 960/2120
+Scored 992/2120
+Scored 1024/2120
+Scored 1056/2120
+Scored 1088/2120
+Scored 1120/2120
+Scored 1152/2120
+Scored 1184/2120
+Scored 1216/2120
+Scored 1248/2120
+Scored 1280/2120
+Scored 1312/2120
+Scored 1344/2120
+Scored 1376/2120
+Scored 1408/2120
+Scored 1440/2120
+Scored 1472/2120
+Scored 1504/2120
+Scored 1536/2120
+Scored 1568/2120
+Scored 1600/2120
+Scored 1632/2120
+Scored 1664/2120
+Scored 1696/2120
+Scored 1728/2120
+Scored 1760/2120
+Scored 1792/2120
+Scored 1824/2120
+Scored 1856/2120
+Scored 1888/2120
+Scored 1920/2120
+Scored 1952/2120
+Scored 1984/2120
+Scored 2016/2120
+Scored 2048/2120
+Scored 2080/2120
+Scored 2112/2120
+Scored 2120/2120
+
+=== TRANSFORMER RESCORING RESULTS ===
+Weight    0: validation CER = 16.903%
+Weight 0.25: validation CER = 16.969%
+Weight  0.5: validation CER = 16.881%
+Weight  1.0: validation CER = 17.080%
+Weight  2.0: validation CER = 17.568%
+Weight  4.0: validation CER = 18.609%
+
+Best weight: 0.5
+Best validation CER: 16.881 %
+Baseline CER: 16.903 %
+Improvement: 0.022 percentage points
+
+Results saved successfully.

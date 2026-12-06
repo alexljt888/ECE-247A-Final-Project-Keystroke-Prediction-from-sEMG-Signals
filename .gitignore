@@ -1,0 +1,19 @@
+.DS_Store
+
+# macOS
+.DS_Store
+
+# Large trained and pretrained model weights
+*.ckpt
+*.safetensors
+*.pt
+*.pth
+
+# Local experiment data and backups
+*.hdf5
+*.h5
+*.tar.gz
+
+# Python caches
+__pycache__/
+.ipynb_checkpoints/
