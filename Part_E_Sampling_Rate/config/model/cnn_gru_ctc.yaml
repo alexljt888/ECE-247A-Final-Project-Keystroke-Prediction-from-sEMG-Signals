@@ -1,0 +1,23 @@
+# @package _global_
+# Hybrid CNN + GRU with the tds_conv_ctc front end. Two TDS conv blocks extract
+# local temporal features (about 0.5 s receptive field at 125 Hz), and a BiGRU
+# adds longer context. About 5.6M parameters (the TDS baseline has 5.3M).
+module:
+  _target_: emg2qwerty.lightning.CNNRNNCTCModule
+  in_features: 528  # freq * channels = (n_fft // 2 + 1) * 16
+  mlp_features: [384]
+  block_channels: [24, 24]
+  kernel_width: 32  # 2 blocks x 31 frames = 62 frames, about 0.5 s
+  hidden_size: 256  # per direction
+  num_layers: 2
+  rnn_type: gru
+  bidirectional: true
+  dropout: 0.2
+
+datamodule:
+  _target_: emg2qwerty.lightning.WindowedEMGDataModule
+  window_length: 8000  # 4 sec windows for 2kHz EMG
+  padding: [1800, 200]  # 900ms past context, 100ms future context
+
+trainer:
+  gradient_clip_val: 1.0

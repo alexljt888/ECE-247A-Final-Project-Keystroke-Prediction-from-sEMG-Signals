@@ -1,0 +1,20 @@
+# @package _global_
+# Bidirectional GRU encoder with the tds_conv_ctc front end (spectrogram norm
+# and a rotation-invariant MLP per band).
+module:
+  _target_: emg2qwerty.lightning.RNNCTCModule
+  in_features: 528  # freq * channels = (n_fft // 2 + 1) * 16
+  mlp_features: [384]
+  hidden_size: 256  # per direction, about 4.6M parameters in total
+  num_layers: 3
+  rnn_type: gru
+  bidirectional: true
+  dropout: 0.2
+
+datamodule:
+  _target_: emg2qwerty.lightning.WindowedEMGDataModule
+  window_length: 8000  # 4 sec windows for 2kHz EMG
+  padding: [1800, 200]  # 900ms past context, 100ms future context
+
+trainer:
+  gradient_clip_val: 1.0  # limits exploding gradients in the RNN

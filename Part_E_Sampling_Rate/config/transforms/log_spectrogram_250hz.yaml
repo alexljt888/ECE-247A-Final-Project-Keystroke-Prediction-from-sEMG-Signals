@@ -1,0 +1,36 @@
+# @package _global_
+# Sampling-rate experiment with EMG resampled to 250 Hz before the spectrogram.
+# n_fft / hop scale with the rate so the window stays 32 ms and frames stay at
+# 125 Hz, the same time resolution as at 2 kHz. The 5 frequency bins keep the
+# 31.25 Hz spacing and cover 0 to 125 Hz.
+# The matching model input size is module.in_features=80.
+defaults:
+  - log_spectrogram
+  - _self_
+
+resample:
+  _target_: emg2qwerty.transforms.Resample
+  orig_freq: 2000
+  new_freq: 250
+  anti_alias: true
+
+logspec:
+  n_fft: 8
+  hop_length: 2
+
+specaug:
+  freq_mask_param: 1  # scaled with the number of freq bins (4 of 33 at 2 kHz)
+
+transforms:
+  train:
+    - ${to_tensor}
+    - ${band_rotation}
+    - ${temporal_jitter}  # still applied at 2 kHz (60 ms), before resampling
+    - ${resample}
+    - ${logspec}
+    - ${specaug}
+
+  val:
+    - ${to_tensor}
+    - ${resample}
+    - ${logspec}
