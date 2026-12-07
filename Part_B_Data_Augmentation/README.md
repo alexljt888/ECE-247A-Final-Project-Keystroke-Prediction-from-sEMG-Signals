@@ -32,7 +32,7 @@ python scripts/run_part_b.py
 
 `--experiments no_specaug` runs a single ablation, and `--smoke` runs a two-batch check. A run that stops resumes from its last checkpoint when the script is started again. All runs use the TDS model, the 16/1/1 session split of subject 89335547, Adam with learning rate 0.001, a linear warmup and cosine schedule, and greedy CTC decoding. Each run is tested once, on the checkpoint with the lowest validation CER.
 
-The `no_input_augmentation` run hit CUDA errors after epochs 3, 26 and 29 and was resumed from its checkpoints each time. Its last epochs ran on the CPU (`--cpu`) with the same batch size and optimizer state.
+The `no_input_augmentation` run hit CUDA errors after epochs 3, 26, 29, 31 and 32 (zero-based) and was resumed from its last checkpoint each time. One restart used the CPU (`--cpu`) for a few minutes and was stopped before it finished an epoch, so every completed epoch ran on the GPU.
 
 ## Results
 
