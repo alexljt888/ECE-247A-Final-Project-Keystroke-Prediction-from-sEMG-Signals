@@ -1,0 +1,315 @@
+\documentclass{article}
+% Official NeurIPS 2024 final formatting required by UCLA ECE C247A.
+% Keep neurips_2024.sty in the same directory as this file.
+\PassOptionsToPackage{numbers}{natbib}
+\usepackage[final]{neurips_2024}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{placeins}
+
+% Existing panel dimensions and image filenames are unchanged.
+\newcommand{\panel}[3]{\begin{minipage}[t]{#1\linewidth}\centering\includegraphics[width=\linewidth,height=#3,keepaspectratio]{figures/#2}\end{minipage}}
+\newcommand{\pp}{\,\mathrm{pp}}
+
+\title{Keystroke Prediction from sEMG Signals}
+\author{Alex Li \quad Haichao Liang \quad Zewei Li \quad Xikai Lin\\UCLA ECE C247A Final Project}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We investigate five interventions for single-subject surface electromyography (sEMG) keystroke transcription: architecture choice, augmentation, electrode availability, sampling rate, and language-aware decoding. On subject \#89335547, the 5.3M-parameter temporal-convolutional TDS baseline reaches 22.42\% validation and 24.38\% test character error rate (CER), outperforming our bidirectional LSTM and CNN--vanilla-RNN alternatives. Removing all three input augmentations increases test CER from 24.12\% to 30.60\%; meanwhile, 24 of 32 electrodes preserve near-baseline accuracy. A separately evaluated CNN--GRU achieves 16.61\% test CER at 500 Hz versus 16.81\% at 2 kHz. Finally, character-level six-gram language modeling during CTC beam search reduces test CER from 24.51\% to 14.35\% without network retraining; subsequent DistilGPT2 rescoring gives no measurable test improvement. These findings distinguish gains from neural representation, sensing, robustness, and inference-time decoding.
+\end{abstract}
+
+\section{Introduction}
+
+Our goal is to reduce character error rate (CER) for a fixed sEMG user while identifying which sensing and modeling choices actually matter. Instead of assuming that a more complex network will perform better, we test changes to temporal architecture, training robustness, electrode availability, sampling frequency, and language-aware inference. We evaluate not just final CER but convergence and character error types to understand why approaches succeed or fail. All studies use the prescribed single-subject data split; comparisons across different study controls are interpreted cautiously.
+
+Our principal contributions and findings are:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}\setlength{\topsep}{3pt}
+\item \textbf{Architectures and robustness:} TDS CNN outperforms our BiLSTM and CNN--vanilla-RNN (24.38\% versus 31.94\% and 39.64\% test CER). Removing all three augmentations raises TDS test CER from 24.12\% to 30.60\%, unlike the modest effects of individual ablations.
+\item \textbf{Sensing constraints:} Using 24 rather than 32 electrodes preserves near-control performance (23.97\% versus 24.21\% test CER). In a separate multi-seed CNN--GRU study, 1 kHz yields 15.94\% mean test CER, and filtered 500 Hz remains competitive at 16.61\%.
+\item \textbf{Language-aware decoding:} Six-gram KenLM beam search improves frozen-TDS test CER from 24.51\% to 14.35\% without retraining; DistilGPT2 rescoring produces no further test improvement.
+\end{itemize}
+
+\section{Methods}
+
+\subsection{Dataset, preprocessing, and evaluation}
+
+We use the emg2qwerty single-user dataset \cite{sivakumar2024emg2qwerty} (subject \#89335547) with two 16-channel wristbands, giving 32 sEMG channels recorded at 2 kHz. The prescribed split contains 16 training sessions, one validation session, and one held-out test session. The task predicts an unsegmented character sequence from the multichannel signal using connectionist temporal classification (CTC) \cite{graves2006ctc}. Character error rate is
+\begin{equation}
+\mathrm{CER}=\frac{S+D+I}{N_{\mathrm{ref}}},
+\end{equation}
+where $S$, $D$, and $I$ count character edits against the reference. We select checkpoints and hyperparameters using validation CER; test CER is reported for final evaluation. Unless otherwise specified, the training recipe uses 40 epochs, Adam with initial learning rate $10^{-3}$, warmup and cosine decay, and greedy CTC decoding. The baseline uses log-spectrogram conversion, normalization, and a rotation-invariant MLP front end.
+
+\subsection{Part (a): architecture comparison}
+
+The TDS CNN has approximately 5.3M trainable parameters \cite{hannun2019tds}. We compare it with a two-layer bidirectional LSTM (256 hidden units per direction, dropout 0.2; 4.14M parameters) replacing the temporal-convolutional encoder while preserving preprocessing and CTC supervision. A second architecture combines two temporal convolutional blocks with a two-layer bidirectional \emph{vanilla RNN} (3.8M parameters). All models are trained for 40 epochs. Importantly, the CNN--GRU used in Part (e) is a \emph{different} hybrid, not this vanilla-RNN model.
+
+\subsection{Part (b): data augmentation}
+
+We retrain the TDS model after removing, separately, SpecAugment, random electrode-band rotation, or left/right temporal-alignment jitter, and after removing all three jointly. The four ablations use 40 epochs, seed 1501, batch size 32, and the same 16/1/1 split. Log spectrograms (FFT 64, hop 16), the rotation-invariant MLP, normalization, and random training-window offsets remain active. Thus the final condition removes three \emph{explicit} augmentations rather than all stochasticity. The full-augmentation control is the run reported for this particular study.
+
+\subsection{Part (c): channel ablation}
+
+A ChannelMask transform zeros unselected electrodes before spectrogram extraction without changing network dimensions or parameter count \cite{geng2014channel}. We evaluate $C\in\{32,24,20,16,12,8,4\}$ channels, retaining $k=C/2$ electrodes per wrist at indices
+\begin{equation}
+i_j=\left\lfloor\frac{16j}{k}\right\rfloor,\qquad j=0,\ldots,k-1.
+\end{equation}
+The mask is applied in training, validation, and testing. Each configuration is independently trained for 40 epochs with batch size 4, seed 1501, and original augmentation. A separate 32-channel control provides the reference for this sweep. Masking tests information availability but does not directly reduce model compute.
+
+\subsection{Part (e): sampling-rate study}
+
+We use a distinct 5.6M-parameter CNN--bidirectional-GRU model: spectrogram/normalization and rotation-invariant MLPs feed two TDS convolution blocks (about 0.5-s receptive field) and a two-layer bidirectional GRU with 256 units per direction. We anti-alias and downsample 2-kHz windows to 1 kHz, 500 Hz, and 250 Hz with windowed-sinc filtering \cite{li2010sampling}. STFT size/hop scale as 64/16, 32/8, 16/4, and 8/2; this keeps a 32-ms window, 125-Hz frame rate, and 31.25-Hz bin spacing. Input feature dimensions and frequency-mask widths scale accordingly. An additional 500-Hz condition retains every fourth sample without filtering. We run three seeds per condition, 40 epochs, and greedy CTC, selecting the lowest-validation-CER checkpoint.
+
+\subsection{Part (f): inference-time language modeling}
+
+Keeping a retrained TDS CNN frozen, we compare greedy CTC, beam search without a language model, six-gram character-level KenLM beam decoding \cite{heafield2011kenlm}, and KenLM hypotheses rescored by pretrained 81.9M-parameter DistilGPT2. Beam width is 10; the KenLM weight and insertion bonus are both 2.0. For the top 10 beam hypotheses, we combine the original beam score $s_{\mathrm{beam}}(y)$ with normalized Transformer log-likelihood $z(y)$:
+\begin{equation}
+s_{\lambda}(y)=s_{\mathrm{beam}}(y)+\lambda z(y).
+\end{equation}
+We sweep $\lambda\in\{0,0.25,0.5,1,2,4\}$ on validation and select $\lambda=0.5$ for test. The long held-out sequence exceeds DistilGPT2's 1,024-token context and is evaluated in consecutive chunks. The CNN and Transformer weights remain unchanged.
+
+\section{Results}
+
+\subsection{Part (a): architecture comparison}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Architectures trained for 40 epochs; selected epochs are zero-indexed. All CER values are percentages. Error components use the original metric's prediction-to-target edit direction.}
+\label{tab:a}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & Params & Best epoch & Val. CER & Test CER\\
+\midrule
+TDS CNN & 5.3M & 35 & \textbf{22.42} & \textbf{24.38}\\
+BiLSTM + CTC & 4.14M & 37 & 32.19 & 31.94\\
+CNN + vanilla RNN & 3.8M & 38 & 49.65 & 39.64\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+TDS converges more quickly and surpasses both recurrent architectures (Table~\ref{tab:a}). The BiLSTM and CNN--vanilla-RNN test CERs exceed the TDS result by 7.56 and 15.26 percentage points, respectively. TDS validation/test CTC losses are 0.7475/0.7702, compared with 1.0418/1.0025 for BiLSTM and 1.4574/1.1971 for the hybrid. The BiLSTM remains near 100\% validation CER through roughly 16 epochs before improving; the vanilla-RNN hybrid also exhibits delayed convergence. TDS validation substitutions reach 14.11\%; test substitutions (16.23\%) dominate insertions (6.12\%) and deletions (2.03\%); BiLSTM test substitutions/insertions/deletions are 19.00\%/10.76\%/2.18\%.
+
+\begin{figure}[!htbp]
+\centering
+\panel{0.32}{a_tds_val_curve.png}{0.82in}
+\hfill
+\panel{0.32}{a_lstm_val_curve.png}{0.82in}
+\hfill
+\panel{0.32}{a_cnn_rnn_val_curve.png}{0.82in}
+
+\vspace{5pt}
+
+\panel{0.32}{a_tds_error_breakdown.png}{0.82in}
+\hfill
+\panel{0.32}{a_lstm_error_breakdown.png}{0.82in}
+\hfill
+\panel{0.32}{a_cnn_rnn_error_breakdown.png}{0.82in}
+\caption{Part (a): best-so-far validation CER curves (top), and validation/test character error decompositions (bottom).}
+\label{fig:a}
+\end{figure}
+
+\subsection{Part (b): augmentation ablations}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Part (b) augmentation ablations; test-CER differences relative to this study's control (percentage points).}
+\label{tab:b}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Condition & Val. CER & Test CER & $\Delta$ test\\
+\midrule
+All three retained & 23.02 & 24.12 & 0.00\\
+No SpecAugment & 21.44 & 24.01 & $-0.11$\\
+No band rotation & \textbf{21.40} & \textbf{23.17} & $-0.95$\\
+No temporal jitter & 23.48 & 25.09 & $+0.97$\\
+Remove all three & 29.15 & 30.60 & $+6.48$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Removing all three augmentations causes a substantial test CER increase of 6.48 points (Table~\ref{tab:b}), including deletion error rising from 6.38\% to 11.22\%. Removing band rotation alone modestly improves test CER by 0.95 points; removing SpecAugment has almost no test effect. Removing temporal jitter increases test substitutions to 17.98\%, despite a lower deletion component (4.78\%). Ablated models select different best epochs (32 without all three, 37 without SpecAugment or jitter, 39 without rotation), emphasizing validation checkpoint selection. Early CTC loss decreases can precede CER improvement because greedy decoding may initially collapse to blanks. Each individual ablation measures the effect of removing one augmentation while the other two remain active; the modest one-at-a-time improvements therefore do not contradict the strong degradation when all three are removed.
+
+\begin{figure}[!htbp]
+\centering
+\panel{0.48}{b_aug_cer_comparison.png}{1.05in}
+\hfill
+\panel{0.48}{b_aug_error_stacks.png}{1.05in}
+
+\vspace{5pt}
+
+\panel{0.48}{b_aug_cer_dynamics.png}{1.05in}
+\hfill
+\panel{0.48}{b_aug_loss_dynamics.png}{1.05in}
+\caption{Part (b): ablation performance and learning dynamics for five augmentation conditions.}
+\label{fig:b}
+\end{figure}
+
+\subsection{Part (c): channel ablation}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Part (c): independently trained channel-mask models; changes are relative to the 32-channel control.}
+\label{tab:c}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Channels & Reduction & Val. CER & Test CER & $\Delta$ test\\
+\midrule
+32 & 0\% & 21.56 & 24.21 & 0.00\\
+24 & 25\% & 22.40 & \textbf{23.97} & $-0.24$\\
+20 & 37.5\% & 24.97 & 28.57 & $+4.37$\\
+16 & 50\% & 29.69 & 30.91 & $+6.70$\\
+12 & 62.5\% & 40.87 & 40.18 & $+15.97$\\
+8 & 75\% & 100.00 & 100.00 & $+75.79$\\
+4 & 87.5\% & 100.00 & 100.00 & $+75.79$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Twenty-four channels preserve near-baseline recognition with 25\% fewer available electrodes. At 20, 16, and 12 channels, performance deteriorates progressively; both 8- and 4-channel models yield 100\% CER. Test substitution error rises from 17.25\% with 32 channels to 26.09\% with 12. For 8 and 4 channels the reported 100\% insertion component and zero substitutions/deletions, under the original implementation's prediction-to-target edit convention, are consistent with empty predictions/CTC blank collapse. Both models select checkpoints at epoch 1 (zero-indexed) and have test CTC loss above 3.14, versus approximately 0.83 for the full-channel control. The sharpest transition occurs between 12 and 8 channels, a 59.82-percentage-point increase in test CER. With a tolerated validation CER increase of 3 points, 24 channels are the minimum acceptable evaluated count; 20 channels exceed this criterion with a 3.41-point validation increase.
+
+\begin{figure}[!htbp]
+\centering
+\panel{0.32}{c_channel_cer.png}{0.88in}
+\hfill
+\panel{0.32}{c_channel_error_types.png}{0.88in}
+\hfill
+\panel{0.32}{c_channel_delta_test.png}{0.88in}
+\caption{Part (c): the nonlinear relationship between electrode availability and decoding quality.}
+\label{fig:c}
+\end{figure}
+
+\subsection{Part (e): sampling-rate study}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Part (e) CNN--GRU results (CER \%, mean $\pm$ SD, three seeds); S/I/D are validation means.}
+\label{tab:e}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Condition & Val. CER & Test CER & Sub. & Ins. & Del.\\
+\midrule
+2 kHz & $16.42\pm.21$ & $16.81\pm.38$ & 11.23 & 1.99 & 3.19\\
+1 kHz & $\mathbf{15.52\pm.41}$ & $\mathbf{15.94\pm.52}$ & 10.85 & 1.85 & 2.82\\
+500 Hz & $15.89\pm.40$ & $16.61\pm.13$ & 11.15 & 1.81 & 2.93\\
+250 Hz & $20.49\pm.37$ & $20.16\pm1.21$ & 14.47 & 1.97 & 4.05\\
+500 Hz no filter & $16.73\pm.48$ & $17.47\pm.56$ & 11.67 & 1.93 & 3.12\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Across three seeds, 1 kHz achieves the best mean validation and test CER (15.52\% and 15.94\%). Anti-aliased 500 Hz is similarly competitive with the 2-kHz CNN--GRU (16.61\% vs. 16.81\% test), despite a fourfold sample-rate reduction. At 250 Hz, test CER rises to 20.16\%; validation substitutions increase from 11.15\% at 500 Hz to 14.47\%. Without anti-alias filtering, the 500-Hz test CER rises from 16.61\% to 17.47\%, an increase of 0.86 percentage points, indicating a benefit from limiting spectral folding. The change from 500 Hz to 250 Hz also raises mean validation CER by 4.60 points, with substitutions increasing by 3.32 points; the loss is thus concentrated in character identity rather than insertion timing. Results are consistent with useful discriminative information between 125 and 250 Hz, although this is an inference from downsampling rather than a direct spectral attribution.
+
+\begin{figure}[!htbp]
+\centering
+\panel{0.98}{e_sampling_rate_cer.png}{1.90in}
+\caption{Part (e): sampling-rate and filtering effects across three independent seeds.}
+\label{fig:e}
+\end{figure}
+
+\subsection{Part (f): language-model decoding}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Part (f): decoding the same frozen retrained TDS model; beam-only test CER was not measured.}
+\label{tab:f}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Decoder & Val. CER & Test CER\\
+\midrule
+Greedy CTC & 23.99 & 24.51\\
+Beam only & 23.00 & ---\\
+Beam + six-gram KenLM & 16.90 & \textbf{14.35}\\
+Beam + KenLM + DistilGPT2 & \textbf{16.88} & \textbf{14.35}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+KenLM-assisted beam search produces a 10.16-percentage-point (41.4\% relative) reduction in held-out test CER compared with the same model's greedy output. The KenLM validation substitution error is 8.55\%. An oracle selecting the best of the 10 candidates against each validation reference would yield 12.89\% CER (212 samples), compared with actual KenLM CER of 16.90\%, a 4.01-point ranking gap; this uses ground-truth information and is not a deployable result. DistilGPT2 rescoring at $\lambda=0.5$ lowers validation CER only from 16.903\% to 16.881\% and leaves test CER at 14.351\%; larger weights degrade validation performance.
+
+\begin{figure}[!htbp]
+\centering
+\panel{0.48}{f_decoder_cer_comparison.png}{1.25in}
+\hfill
+\panel{0.48}{f_transformer_weight_sweep.png}{1.25in}
+\caption{Part (f): character-level language modeling substantially improves TDS decoding, whereas additional Transformer rescoring does not improve held-out CER.}
+\label{fig:f}
+\end{figure}
+
+\FloatBarrier
+
+\section{Discussion}
+
+\textbf{Architecture and decoding.} The Part (a) TDS CNN learns more effectively than the tested BiLSTM and CNN--vanilla-RNN models, whose validation learning is initially slow. This is consistent with temporal convolution providing a useful inductive bias and optimization path for local sEMG patterns, although the experiments do not isolate which architectural detail is responsible. A distinct CNN--GRU used for the sampling study achieves strong results; the experiments differ in architecture and training protocol, so they do not isolate the causal contribution of GRU cells. For a fixed TDS encoder, a six-gram character-level model yields the largest inference-time gain, suggesting that plausible character sequences help disambiguate noisy muscle signals. DistilGPT2 may be less aligned with character-level hypotheses, and its extra complexity provides no test benefit; selecting from an existing beam also cannot recover a correct sequence absent from that beam.
+
+\textbf{Augmentation and sensing.} Removing all three perturbations harms TDS generalization, but no individual augmentation is consistently essential. This suggests partly overlapping regularization effects: a single augmentation may be dispensable while the combination remains valuable. A 24-channel configuration preserves near-baseline performance while reducing the available electrode count by one quarter, whereas the abrupt decline at 8 channels suggests that the remaining spatial measurements become insufficient for the tested model and layout. The 500-Hz CNN--GRU remains competitive with the 2-kHz reference, provided anti-alias filtering is used. These are opportunities for less demanding sensing, not measured reductions in power or runtime: zero masking does not decrease model input size, and software resampling does not demonstrate hardware savings.
+
+\textbf{Limitations.} The dataset covers one user and one held-out session; most studies have a single seed, except the three-seed rate sweep. Part (b) includes resumed jobs and cuDNN setting changes following CUDA issues, making small differences especially uncertain. The Part (a), (b), (c), and (f) controls are distinct trained checkpoints, and Part (c) also uses batch size 4 rather than 32. Consequently, within-study comparisons are more reliable than cross-study point differences. Alternative electrode layouts, uninterrupted repeated runs, more subjects, and actual wearable resource measurements are needed for stronger generalization claims.
+
+\section{Conclusion}
+
+Our experiments show that sEMG decoding accuracy depends on representation, data robustness, signal availability, and sequence inference. Temporal convolution outperforms the recurrent configurations tested in Part (a); combined augmentation improves robustness; 24 electrodes and anti-aliased 500-Hz sampling offer promising sensing simplifications. Most notably, KenLM-assisted CTC beam search reduces held-out CER from 24.51\% to 14.35\% with no neural retraining, whereas DistilGPT2 rescoring adds no measurable test gain. Further work should prioritize multi-user validation, robust candidate ranking, and hardware-aware confirmation.
+
+\section*{Contribution Statement}
+
+All four members jointly implemented and evaluated the TDS CNN baseline and recurrent architectures in Part (a), contributed to experimental design, and participated in analysis and report preparation. Some members run experiments on the VM provided and the rest run their experiments locally.
+
+\textbf{Alex Li} led Part (f), implementing KenLM beam search and DistilGPT2 rescoring, selecting decoding parameters on validation data, and assessing CER changes. \textbf{Haichao Liang} led Part (b), designing augmentation ablations for SpecAugment, electrode-band rotation, and temporal jitter, and analyzing robustness. \textbf{Zewei Li} led Part (c), implementing channel masks, testing electrode counts, and analyzing performance degradation and error types. \textbf{Xikai Lin} led Part (e), implementing sampling-rate and anti-aliasing tests with CNN--GRU, running multiple seeds, and studying accuracy trade-offs.
+
+All members organized findings, prepared figures and summaries, reviewed each other's results, and jointly wrote the final report.
+
+\section*{AI Usage Statement}
+
+We all used ChatGPT and two members used Claude to assist with Google Cloud VM setup, terminal commands, portions of model and notebook code, and troubleshooting during training and evaluation. Step-by-step technical guidance were provided for the technical setup and preparation. Our team determined the research questions, experimental designs, architecture choices, and core implementation decisions; executed the experiments; organized numerical results; created plots; and wrote experiment summaries. ChatGPT also assisted with converting our consolidated written report to LaTeX and neurips2024 template format. AI tools served mainly as guiding, debugging, and formatting aids, while decision making, creativity, content extracting and summarization preserved by ourselves. The team reviewed generated materials and retained responsibility for verification, analysis, and all reported conclusions.
+
+\begin{thebibliography}{9}
+\small\setlength{\itemsep}{1pt}
+
+\bibitem{graves2006ctc}
+A. Graves, S. Fern\'andez, F. Gomez, and J. Schmidhuber.
+Connectionist temporal classification: Labelling unsegmented sequence data with recurrent neural networks.
+\emph{ICML}, 2006.
+
+\bibitem{heafield2011kenlm}
+K. Heafield.
+KenLM: Faster and smaller language model queries.
+\emph{Proceedings of the Sixth Workshop on Statistical Machine Translation}, 2011.
+
+\bibitem{sivakumar2024emg2qwerty}
+V. Sivakumar, J. Seely, A. Du, S. R. Bittner, A. Berenzweig, A. Bolarinwa, A. Gramfort, and M. I. Mandel.
+emg2qwerty: A Large Dataset with Baselines for Touch Typing using Surface Electromyography.
+\emph{Advances in Neural Information Processing Systems 37 (NeurIPS), Datasets and Benchmarks Track}, 2024.
+
+\bibitem{geng2014channel}
+Y. Geng, X. Zhang, Y.-T. Zhang, and G. Li.
+A novel channel selection method for multiple motion classification using high-density electromyography.
+\emph{BioMedical Engineering OnLine}, 13:102, 2014.
+
+\bibitem{li2010sampling}
+G. Li, Y. Li, Z. Zhang, Y. Geng, and R. Zhou.
+Selection of sampling rate for EMG pattern recognition based prosthesis control.
+\emph{Proceedings of the 32nd Annual International Conference of the IEEE Engineering in Medicine and Biology Society (EMBC)}, pp. 5058--5061, 2010.
+
+\bibitem{hannun2019tds}
+A. Hannun, A. Lee, Q. Xu, and R. Collobert.
+Sequence-to-sequence speech recognition with time-depth separable convolutions.
+\emph{Proceedings of Interspeech}, 2019.
+
+\end{thebibliography}
+
+\end{document}
